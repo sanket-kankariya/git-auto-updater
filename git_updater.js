@@ -140,7 +140,8 @@ function initGemini(apiKey) {
   if (!apiKey) return null;
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    return genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    // gemini-2.0-flash-lite: 30 RPM free tier (vs 15 RPM for flash)
+    return genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
   } catch {
     return null;
   }
@@ -165,7 +166,10 @@ ${diffText.substring(0, 6000)}
     const result = await model.generateContent(promptText);
     return result.response.text().trim().replace(/^["']|["']$/g, "");
   } catch (e) {
-    return `chore: auto-update (${e.message})`;
+    // Return null on rate-limit (429) or any API error so caller can handle it
+    const isRateLimit = e.message?.includes("429") || e.message?.includes("quota") || e.message?.includes("Too Many Requests");
+    if (isRateLimit) return { error: "rate_limit", retryAfter: e.message };
+    return { error: "api_error", message: e.message };
   }
 }
 
@@ -518,23 +522,45 @@ async function runUpdate(cfg, projectPaths, model) {
       color: "green",
     }).start();
 
-    let commitMsg = await generateCommitMessage(model, r.diff, r.name);
+    const aiResult = await generateCommitMessage(model, r.diff, r.name);
     aiSpinner.stop();
 
-    console.log(
-      boxen(chalk.bold.hex("#34d399")(commitMsg), {
-        padding: { top: 0, bottom: 0, left: 1, right: 1 },
-        borderColor: "#065f46",
-        title: chalk.bold.hex("#34d399")("🤖 AI Commit Message"),
-        titleAlignment: "left",
-      })
-    );
+    let commitMsg = "";
 
-    // Allow editing
+    if (typeof aiResult === "string") {
+      // ✅ AI succeeded — show the message
+      commitMsg = aiResult;
+      console.log(
+        boxen(chalk.bold.hex("#34d399")(commitMsg), {
+          padding: { top: 0, bottom: 0, left: 1, right: 1 },
+          borderColor: "#065f46",
+          title: chalk.bold.hex("#34d399")("🤖 AI Commit Message"),
+          titleAlignment: "left",
+        })
+      );
+    } else if (aiResult?.error === "rate_limit") {
+      // ⚠️ Rate limit hit — don't use error as message, ask user instead
+      console.log(
+        boxen(
+          chalk.yellow("⚠  Gemini API rate limit reached (free tier).\n") +
+          chalk.dim("Tip: Wait a moment and try again, or type your own message below."),
+          { padding: { top: 0, bottom: 0, left: 1, right: 1 }, borderColor: "#b45309",
+            title: chalk.yellow("⚠  Rate Limit"), titleAlignment: "left" }
+        )
+      );
+    } else {
+      // ❌ Other API error
+      console.log(chalk.red(`✗ AI error: ${aiResult?.message ?? "unknown error"}`));
+    }
+
+    // Prompt for manual message if AI failed or user wants to edit
+    const placeholder = commitMsg || "chore: update files";
     const edited = await prompt(
-      `Press Enter to use this message, or type a new one [${commitMsg}]: `
+      commitMsg
+        ? `Press Enter to use AI message, or type a new one [${commitMsg}]: `
+        : `${chalk.yellow("Enter commit message manually:") } [${placeholder}]: `
     );
-    if (edited.trim()) commitMsg = edited.trim();
+    commitMsg = edited.trim() || placeholder;
 
     // Confirm (unless auto_commit)
     if (!cfg.auto_commit) {
