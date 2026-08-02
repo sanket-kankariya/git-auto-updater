@@ -1,0 +1,18 @@
+{
+  "name": "git-auto-updater",
+  "version": "1.0.0",
+  "description": "Auto-commit and push git projects using Gemini AI",
+  "main": "git_updater.js",
+  "type": "module",
+  "scripts": {
+    "start": "node git_updater.js"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.21.0",
+    "chalk": "^5.3.0",
+    "inquirer": "^9.2.23",
+    "ora": "^8.1.1",
+    "boxen": "^7.1.1",
+    "simple-git": "^3.27.0"
+  }
+}

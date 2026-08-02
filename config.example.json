@@ -1,0 +1,9 @@
+{
+  "api_key": "YOUR_GEMINI_API_KEY_HERE",
+  "projects": [
+    "C:\\Users\\You\\Projects\\my-app",
+    "D:\\Work\\my-other-project"
+  ],
+  "auto_pull": false,
+  "auto_commit": false
+}
